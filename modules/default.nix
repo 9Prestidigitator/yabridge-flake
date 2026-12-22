@@ -15,7 +15,7 @@
     if stable
     then ""
     else "-${cfg.variant}";
-  packages = import ../../packages/yabridge {
+  packages = import ../packages {
     pkgs = bridgePkgs;
     inherit source;
     wine = cfg.wine.package;
@@ -92,7 +92,7 @@ in {
   options.programs.yabridge = {
     enable = lib.mkEnableOption "user-wide yabridge for Windows audio plugins";
     variant = option (types.enum ["stable" "git" "experimental" "ara"]) "git" "Bridge and CLI variant.";
-    pullRequests = option (types.listOf (types.enum (map lib.toInt (builtins.attrNames (bridgePkgs.callPackage ../../packages/yabridge/prs.nix {}))))) [] "Additional pinned upstream PRs.";
+    pullRequests = option (types.listOf (types.enum (map lib.toInt (builtins.attrNames (bridgePkgs.callPackage ../packages/prs.nix {}))))) [] "Additional pinned upstream PRs.";
     extraPatches = option (types.listOf types.path) [] "Additional bridge patches applied after upstream PRs.";
     package = option types.package packages."yabridge${suffix}" "Bridge package.";
     ctlPackage = option types.package packages."yabridgectl${suffix}" "Matching yabridgectl package.";

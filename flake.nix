@@ -30,7 +30,7 @@
           config.allowUnfree = true;
         };
         supported = system == "x86_64-linux";
-        bridges = import ./packages/yabridge {
+        bridges = import ./packages {
           inherit pkgs;
           source = inputs.yabridge;
         };
@@ -46,7 +46,7 @@
 
       flake.homeManagerModules = inputs.self.homeModules;
       flake.homeModules.default = inputs.self.homeModules.yabridge;
-      flake.homeModules.yabridge = import ./modules/yabridge {
+      flake.homeModules.yabridge = import ./modules {
         source = inputs.yabridge;
         bridgePkgs = nixpkgs.legacyPackages.x86_64-linux;
       };

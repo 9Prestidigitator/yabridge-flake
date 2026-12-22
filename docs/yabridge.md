@@ -6,7 +6,7 @@ On `x86_64-linux`, Home Manager installs Wine, yabridge and yabridgectl by defau
 
 ## Option reference
 
-Use these names under `programs.yabridge`. Defaults come from the [Home Manager module](../modules/yabridge/default.nix).
+Use these names under `programs.yabridge`. Defaults come from the [Home Manager module](../modules/default.nix).
 
 | Option | Default | Effect |
 | --- | --- | --- |
@@ -124,7 +124,7 @@ programs.yabridge = {
 
 ## Upstream patches
 
-`pullRequests` adds [pinned diffs](../packages/yabridge/prs.nix) after the variant's patches, removing duplicates. For example, `variant = "experimental";` with `pullRequests = [ 544 ];` applies 527, 526, 548 and 544. Custom `extraPatches` run last. Both options require a master-based variant.
+`pullRequests` adds [pinned diffs](../packages/prs.nix) after the variant's patches, removing duplicates. For example, `variant = "experimental";` with `pullRequests = [ 544 ];` applies 527, 526, 548 and 544. Custom `extraPatches` run last. Both options require a master-based variant.
 
 The table describes each patch's intended behavior. Test changes individually, especially when two patches affect the same window or event handling code. A successful build alone cannot establish compatibility with a specific plugin.
 
