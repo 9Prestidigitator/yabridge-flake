@@ -72,7 +72,7 @@ def reconcile(spec, selected=None):
                 if prefix["initialize"]:
                     initialize(prefix["path"])
                 provision(prefix["path"], prefix["winetricks"])
-        update_registry(spec, state, selected)
+        update_registry(spec, state, selected, lock)
 
 
 def replace_text(path, text):
@@ -96,7 +96,7 @@ def wrapper_sources():
                 yield link.resolve()
 
 
-def update_registry(spec, state, selected):
+def update_registry(spec, state, selected, lock):
     managed = set(json.loads(state.read_text())) if state.exists() else set()
     pending_file = state.with_name("pending.json")
     pending = (
@@ -104,7 +104,16 @@ def update_registry(spec, state, selected):
     )
 
     def ctl(*args):
-        subprocess.run(["yabridgectl", *args], check=True, stdin=subprocess.DEVNULL)
+        # Share the locked open file description with the sync wrapper. Opening
+        # managed.lock again in the child would deadlock against this process.
+        fd = lock.fileno()
+        subprocess.run(
+            ["yabridgectl", *args],
+            check=True,
+            stdin=subprocess.DEVNULL,
+            pass_fds=(fd,),
+            env=dict(os.environ, YABRIDGE_LOCK_FD=str(fd)),
+        )
 
     # Let the installed CLI validate the configuration and supply its defaults.
     subprocess.run(["yabridgectl", "list"], check=True, stdout=subprocess.DEVNULL)

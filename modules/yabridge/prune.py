@@ -124,7 +124,10 @@ def main():
     spec_path, binary, *args = sys.argv[1:]
     flags = []
     requested = False
-    for arg in args:
+    for index, arg in enumerate(args):
+        if arg == "--":
+            flags.extend(args[index:])
+            break
         if arg == "--prune":
             requested = True
         elif arg.startswith("-") and not arg.startswith("--") and "p" in arg:
@@ -134,20 +137,35 @@ def main():
                 flags.append(remaining)
         else:
             flags.append(arg)
-    if (
-        not requested
-        or "--help" in flags
-        or any(a.startswith("-") and not a.startswith("--") and "h" in a for a in flags)
+    if requested:
+        # Let upstream validate the original options before removing -p.
+        # Trailing --help stops clap before sync can touch the filesystem.
+        options = args[: args.index("--")] if "--" in args else args
+        validation = subprocess.run(
+            [binary, "sync", *options, "--help"], stdout=subprocess.DEVNULL
+        )
+        if validation.returncode:
+            return validation.returncode
+    if "--help" in flags or any(
+        a.startswith("-") and not a.startswith("--") and "h" in a for a in flags
     ):
         os.execv(binary, [binary, "sync", *flags])
 
     spec = json.loads(Path(spec_path).read_text())
     state = Path(spec["state"])
     state.parent.mkdir(parents=True, exist_ok=True)
-    with state.with_suffix(".prune.lock").open("a") as lock:
+    path = state.with_suffix(".lock")
+    inherited = os.environ.pop("YABRIDGE_LOCK_FD", None)
+    if inherited is None:
+        lock = path.open("a")
+    else:
+        lock = os.fdopen(int(inherited), "a")
+        if not os.path.samefile(lock.fileno(), path):
+            raise RuntimeError("Unexpected yabridge lock file")
+    with lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         result = subprocess.run([binary, "sync", *flags])
-        if result.returncode:
+        if result.returncode or not requested:
             return result.returncode
         print("Checking verified centralized yabridge wrappers only.", flush=True)
         prune(spec)

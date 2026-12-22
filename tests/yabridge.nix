@@ -308,7 +308,17 @@ in
       mv offline-link linked
       ${linked.home.activation.yabridge.data}
       mv original/Linked.dll uninstalled.dll
-      if ${wrappedCtl}/bin/yabridgectl sync --prune --bad-option; then exit 1; fi
+      # Invalid prune requests must match upstream's usage error without cleanup.
+      for args in "-pp" "--prune --prune" "-np --prune" "--prune --bad-option" "-n -- -p"; do
+        status=0
+        ${wrappedCtl}/bin/yabridgectl sync $args 2> wrapped-error || status=$?
+        test "$status" = 2
+        "$ctl" sync $args 2> upstream-error && exit 1
+        cmp upstream-error wrapped-error
+      done
+      ${wrappedCtl}/bin/yabridgectl sync -nph > wrapped-help
+      "$ctl" sync --help > upstream-help
+      cmp upstream-help wrapped-help
       test -f .vst/yabridge/Linked.so
       ${wrappedCtl}/bin/yabridgectl sync -np
       test ! -e .vst/yabridge/Linked.so
@@ -319,6 +329,21 @@ in
       grep -Fx keep .vst/yabridge/Unrelated.so
       test -L .vst/yabridge/Unrelated.dll
       grep -Fx keep original/Native.so
+      # Both interactive sync modes must wait for the reconciliation lock.
+      python3 - ${wrappedCtl}/bin/yabridgectl <<'PY'
+      import fcntl, subprocess, sys
+      for flags in (["-n"], ["-np"]):
+          with open(".local/state/yabridge/managed.lock", "a") as lock:
+              fcntl.flock(lock, fcntl.LOCK_EX)
+              proc = subprocess.Popen([sys.argv[1], "sync", *flags])
+              try:
+                  proc.wait(timeout=1)
+              except subprocess.TimeoutExpired:
+                  pass
+              else:
+                  raise AssertionError(f"sync {flags} bypassed the lock")
+          assert proc.wait(timeout=30) == 0
+      PY
       # No implicit prefix creation. Provision even with sync and runner disabled.
       if ${single.home.activation.yabridge.data} then exit 1; fi
       test ! -e legacy

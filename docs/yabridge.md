@@ -253,6 +253,8 @@ Activation initializes requested prefixes, installs declared Winetricks dependen
 
 You can combine force and prune. These settings apply only to activation. For a one-time repair, run `yabridgectl sync --force` without changing your configuration. Automatic sync skips post-installation compatibility checks to avoid starting Wine for verification. Run `yabridgectl sync` manually to request the usual checks.
 
+Activation, runner sync and Home Manager’s `yabridgectl sync` share `$XDG_STATE_HOME/yabridge/managed.lock`. Concurrent syncs wait until registration, sync and any requested cleanup finish. Standalone CLI packages and manual registry edits do not participate in this lock.
+
 **Pruning affects every DAW that uses the same wrappers**, including plugins from manually registered paths. Both activation and the Home Manager version of `yabridgectl sync --prune` (or `-p`) run a normal sync first. After success, the module checks only `~/.vst/yabridge`, `~/.vst3/yabridge` and `~/.clap/yabridge`. It removes a wrapper only when its binary matches the configured yabridge chainloader byte for byte and its Windows symlink points to a missing plugin in an available registered directory or to a directory the module unregistered.
 
 Cleanup preserves source files, inline wrappers, unrelated files and extra VST3 bundle contents. Wrappers from older versions or with missing links may need manual review. Upstream may still report leftovers that the module deliberately keeps. **Standalone yabridgectl packages retain upstream pruning behavior** and can delete unrelated files in plugin directories.
