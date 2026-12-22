@@ -67,7 +67,9 @@ The standalone CLI uses upstream pruning behavior. Home Manager adds [guarded cl
 
 `homeModules.default` and `homeModules.yabridge` expose `programs.yabridge`. Both are also available under `homeManagerModules`.
 
-If you already import [reaper-flake](https://github.com/9Prestidigitator/reaper-flake)'s REAPER module, keep using `programs.reaper.yabridge`. It imports this module and adds REAPER search paths. You do not need a second import.
+[reaper-flake](https://github.com/9Prestidigitator/reaper-flake) and yabridge-flake are independent. To use both, import each flake's default Home Manager module and enable `programs.reaper` and `programs.yabridge`. REAPER scans the standard user plugin paths by default.
+
+To keep an existing `programs.reaper.yabridge` configuration, also import `reaper-flake.homeModules.yabridge`. See the [REAPER migration guide](https://github.com/9Prestidigitator/reaper-flake/blob/main/docs/yabridge.md#migrating-an-existing-configuration).
 
 ## Development
 
