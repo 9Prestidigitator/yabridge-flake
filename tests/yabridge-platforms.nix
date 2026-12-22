@@ -16,7 +16,7 @@
             home = {
               username = "test";
               homeDirectory =
-                if target.stdenv.isDarwin
+                if target.stdenv.hostPlatform.isDarwin
                 then "/Users/test"
                 else "/home/test";
               stateVersion = "26.05";
@@ -37,5 +37,5 @@
   in
     assert generation true == generation false; true;
 in
-  assert builtins.all check ["aarch64-linux" "x86_64-darwin" "aarch64-darwin"];
+  assert builtins.all check ["aarch64-linux" "aarch64-darwin"];
     pkgs.runCommand "yabridge-platforms" {} "touch $out"

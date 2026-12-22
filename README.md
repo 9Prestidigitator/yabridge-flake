@@ -46,9 +46,9 @@ For a dedicated audio prefix, a complete standalone Home Manager flake could loo
   description = "Home Manager configuration with yabridge";
 
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     yabridge-flake = {
@@ -100,7 +100,7 @@ For a setup that uses an existing Wine installation, see the [modular example fl
 - [Per-plugin configuration](#per-plugin-settings) with ordered filename patterns and shared plugin host processes.
 - [Plugin registration and cleanup](#configuration-model) that can coexist with manually registered paths.
 
-Home Manager ignores yabridge settings on ARM Linux and macOS. You can keep the same module imports across machines.
+Home Manager ignores yabridge settings on ARM Linux and Apple silicon macOS. You can keep the same module imports across machines.
 
 ## Multiple Wine prefixes
 

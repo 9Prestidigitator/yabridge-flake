@@ -2,7 +2,7 @@
 
 Start with the [Home Manager setup](../README.md#quick-start) or the [example configuration](example/README.md). The bridge, CLI and wrappers are shared by applications running as your user. Sandboxed DAWs also need access to your profile, prefixes and plugin directories.
 
-On `x86_64-linux`, Home Manager installs Wine, yabridge and yabridgectl by default. On ARM Linux and both macOS targets, the module ignores these settings, including prefix initialization.
+On `x86_64-linux`, Home Manager installs Wine, yabridge and yabridgectl by default. On ARM Linux and Apple silicon macOS, the module ignores these settings, including prefix initialization.
 
 ## Option reference
 
