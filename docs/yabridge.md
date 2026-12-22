@@ -29,12 +29,12 @@ Use these names under `programs.yabridge`. Defaults come from the [Home Manager 
 | `prefixes.<name>.winetricks` | `[]` | Install an ordered list of Winetricks verbs in this prefix. |
 | `prefixes.<name>.pluginPaths` | Inherits `pluginPaths` | Replace the inherited list for this prefix. Use `[]` to declare no directories. |
 | `runner.enable` | `true` | Install [yabridge-run](#run-windows-installers) and completions for Bash, Zsh and Fish. |
-| `runner.autoSync` | `false` | Discover and sync plugins after an EXE, MSI or CMD exits successfully. |
+| `runner.autoSync` | `sync.enable` | Discover and sync plugins after an EXE, MSI or CMD exits successfully. |
 | `runner.winetricks.enable` | `false` | Make Winetricks available through the runner. |
 | `runner.desktop.enable` | `false` | Install a graphical prefix picker and an Open With entry for local EXE, MSI and CMD files. |
-| `sync.enable` | `true` | Sync all registered directories during Home Manager activation. |
-| `sync.force` | `false` | Recreate unchanged wrappers during automatic sync. |
-| `sync.prune` | `false` | Remove verified orphaned centralized wrappers after automatic sync. |
+| `sync.enable` | `true` | Sync during activation and set the default for `runner.autoSync`. |
+| `sync.force` | `false` | Recreate unchanged wrappers during activation and runner sync. |
+| `sync.prune` | `false` | Remove verified orphaned centralized wrappers after activation and runner sync. |
 | `settings` | `{}` | Map plugin patterns to [TOML settings](#prefixes-and-settings) shared across plugin formats. |
 | `settingsOrder` | `[]` | List patterns to match first. Remaining rules sort alphabetically with `*` last. |
 
@@ -55,7 +55,9 @@ yabridge-run general --sync "$HOME/Downloads/Install Plugins.cmd" /quiet
 
 Place `--sync` or `--no-sync` **before** the filename. Arguments after the filename go directly to the program. The runner opens EXEs with Wine and converts MSI paths to Windows paths for `msiexec /i`. CMD scripts run through Wine’s `cmd.exe` from the script’s directory so relative paths work. CMD filenames and arguments cannot contain double quotes or line breaks. Only run installers and scripts you trust. Wine prefixes do not sandbox Windows software.
 
-With `--sync`, a successful exit registers any missing declarations for the selected prefix, then runs `yabridgectl sync --no-verify` across the shared registry. Runner sync never unregisters paths, forces updates or prunes wrappers. It works independently of the [activation sync options](#activation-and-cleanup). If a launcher exits before its child installer finishes, run `yabridge-run general sync` after installation. Rescan in your DAW to see new plugins.
+`runner.autoSync` follows `sync.enable` unless explicitly set. By default, a successful installer run registers missing paths for the selected prefix and syncs the shared registry. The runner never unregisters paths. Both `--sync` and `yabridge-run general sync` request sync even when automatic sync is disabled. All runner syncs honor [`sync.force` and `sync.prune`](#activation-and-cleanup), including cleanup safeguards across prefixes.
+
+If a launcher exits before its child installer finishes, run `yabridge-run general sync` after installation. Rescan in your DAW to see new plugins.
 
 | Command after `yabridge-run general` | Action |
 | --- | --- |
@@ -242,16 +244,16 @@ Registration changes apply even with `sync.enable = false`. Sync updates wrapper
 
 Activation initializes requested prefixes, installs declared Winetricks dependencies and registers plugin directories. It records directories it added in `$XDG_STATE_HOME/yabridge/managed.json`. Removing a managed directory from your declaration unregisters it on the next enabled activation. By default, paths you registered manually stay registered. [Exclusive management](#exclusive-plugin-directories) changes this behavior.
 
-**Sync is a separate step.** It creates Linux wrappers for Windows plugins and updates outdated wrappers. It runs once per activation, with no background watcher. After installing a plugin in an already registered directory, run `yabridgectl sync` or activate again, then rescan in your DAW.
+**Sync is a separate step.** It creates Linux wrappers for Windows plugins and updates outdated wrappers. By default it runs during activation and after successful EXE, MSI and CMD runs. There is no background watcher. After installing a plugin outside the runner, run `yabridgectl sync` or activate again, then rescan in your DAW.
 
 | Configuration | Automatic action |
 | --- | --- |
-| `sync.enable = false;` | Skip wrapper changes. Prefix initialization and registration still run. The force and prune options have no effect. |
+| `sync.enable = false;` | Skip activation sync and disable installer auto-sync unless overridden. Prefix initialization and registration still run. |
 | Default settings | Run `yabridgectl sync --no-verify`. Skip unchanged wrappers and report leftovers. |
 | `sync.force = true;` | Add `--force` to rewrite even unchanged wrappers. This can trigger unnecessary DAW rescans. |
 | `sync.prune = true;` | Remove verified centralized wrappers after a successful sync, for example after uninstalling a plugin or unregistering its directory. |
 
-You can combine force and prune. These settings apply only to activation. For a one-time repair, run `yabridgectl sync --force` without changing your configuration. Automatic sync skips post-installation compatibility checks to avoid starting Wine for verification. Run `yabridgectl sync` manually to request the usual checks.
+You can combine force and prune. Activation and runner sync share these settings. For a one-time repair, run `yabridgectl sync --force` without changing your configuration. Automatic sync skips post-installation compatibility checks to avoid starting Wine for verification. Run `yabridgectl sync` manually to request the usual checks.
 
 Activation, runner sync and Home Manager’s `yabridgectl sync` share `$XDG_STATE_HOME/yabridge/managed.lock`. Concurrent syncs wait until registration, sync and any requested cleanup finish. Standalone CLI packages and manual registry edits do not participate in this lock.
 

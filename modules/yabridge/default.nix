@@ -112,12 +112,17 @@ in {
     pluginPaths = option paths ["drive_c/Program Files/VstPlugins" "drive_c/Program Files/Steinberg/VstPlugins" "drive_c/Program Files/Common Files/VST2" "drive_c/Program Files/Common Files/VST3" "drive_c/Program Files/Common Files/CLAP"] "Plugin directories to register even when absent, absolute or relative to each prefix.";
     runner = {
       enable = option types.bool true "Install yabridge-run and shell completions.";
-      autoSync = lib.mkEnableOption "syncing after successful EXE, MSI and CMD runs";
+      autoSync = lib.mkOption {
+        type = types.bool;
+        default = cfg.sync.enable;
+        defaultText = lib.literalExpression "config.programs.yabridge.sync.enable";
+        description = "Sync after successful EXE, MSI and CMD runs.";
+      };
       winetricks.enable = lib.mkEnableOption "Winetricks inside yabridge-run";
       desktop.enable = lib.mkEnableOption "a graphical prefix picker and installer desktop entry";
     };
     sync = {
-      enable = option types.bool true "Sync registered plugins during activation.";
+      enable = option types.bool true "Sync during activation and by default after successful installer runs.";
       force = lib.mkEnableOption "rewriting unchanged wrappers";
       prune = lib.mkEnableOption "removal of verified orphaned centralized yabridge wrappers after successful sync";
     };

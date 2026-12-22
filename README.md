@@ -21,7 +21,7 @@ yabridge-flake lets you run Windows VST2, VST3 and CLAP plugins in REAPER, Bitwi
 For example, once you've configured a prefix called `instruments`, one command runs the installer in that prefix and syncs the new plugins after it exits successfully.
 
 ```sh
-yabridge-run instruments --sync "$HOME/Downloads/Synth Setup.exe"
+yabridge-run instruments "$HOME/Downloads/Synth Setup.exe"
 ```
 
 ## Quick start
@@ -165,7 +165,7 @@ yabridge-run effects --no-sync "$HOME/Downloads/Configure.cmd"
 | `yabridge-run effects shell` | Start a shell with Wine and `WINEPREFIX` already set. |
 | `yabridge-run effects sync` | Register this prefix’s paths and sync the shared registry after a manual install. |
 
-`runner.autoSync` is off by default. Use `--sync` or `--no-sync` before the filename to override it once. Runner sync never prunes wrappers. See the [command reference](docs/yabridge.md#run-windows-installers) for `regedit`, `explorer`, `stop` and installer arguments.
+`runner.autoSync` defaults to `sync.enable` (on). Set it to `false` to skip automatic installer sync. Use `--sync` or `--no-sync` before the filename to override it once. Runner sync honors `sync.force` and `sync.prune` across all registered directories. See the [command reference](docs/yabridge.md#run-windows-installers) for `regedit`, `explorer`, `stop` and installer arguments.
 
 ## Packages
 
@@ -232,12 +232,12 @@ yabridgectl status              # Which plugins have wrappers?
 
 Home Manager registers declared paths even before an installer creates them. It preserves manual registrations and unrelated settings such as the blacklist by default.
 
-| Option | Default | Effect during activation |
+| Option | Default | Effect |
 | --- | --- | --- |
-| `sync.enable` | `true` | Create and update wrappers after registration. |
+| `sync.enable` | `true` | Sync during activation and by default after successful installer runs. |
 | `sync.force` | `false` | Rewrite unchanged wrappers, for example after a repair. |
 | `sync.prune` | `false` | Remove verified orphaned centralized wrappers after a successful sync. |
-| `managePluginPathsExclusively` | `false` | Unregister every undeclared directory, including manual registrations. |
+| `managePluginPathsExclusively` | `false` | Unregister undeclared directories during activation, including manual registrations. |
 
 **Cleanup affects every DAW using these wrappers.** The Home Manager CLI checks the bridge binary and Windows link before removing a wrapper. Standalone CLI packages use upstream pruning behavior. Review [cleanup safeguards](docs/yabridge.md#activation-and-cleanup) and [exclusive registration](docs/yabridge.md#exclusive-plugin-directories) before enabling either.
 

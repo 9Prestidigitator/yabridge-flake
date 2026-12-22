@@ -153,26 +153,37 @@
     wine.prefix = "${home}/legacy";
     wine.winetricks = ["corefonts" "vcrun2022"];
   };
-  recording = evaluate [
-    homeModules.yabridge
-    {
-      programs.yabridge = {
-        enable = true;
-        wine.install = false;
-        wine.package = recordingWine;
-        inherit (standalone.programs.yabridge) package ctlPackage;
-        runner.autoSync = true;
-        sync.enable = false;
+  recording = extra:
+    provisioned (pkgs.lib.recursiveUpdate {
+        runner.enable = true;
+        sync = {
+          enable = true;
+          force = true;
+          prune = true;
+        };
+        ctlPackage = pkgs.writeShellScriptBin "yabridgectl" ''
+          if [[ "$1" == sync && "$*" != *--help* ]]; then
+            echo "$@" >> "$HOME/sync.log"
+          fi
+          exec ${standalone.programs.yabridge.ctlPackage}/bin/yabridgectl "$@"
+        '';
         prefixes.first = {
           path = "${home}/Prefix One";
           pluginPaths = ["New Plugins"];
         };
         prefixes.second.path = "${home}/other";
-      };
-    }
-  ];
+      }
+      extra);
+  automatic = recording {};
+  manual = recording {sync.enable = false;};
+  optedIn = recording {
+    sync.enable = false;
+    runner.autoSync = true;
+  };
+  optedOut = recording {runner.autoSync = false;};
   disabled = evaluate [homeModules.yabridge {}];
 in
+  assert standalone.programs.yabridge.runner.autoSync;
   assert runners disabled == [] && runners changed == [];
   assert !(disabled.home.activation ? yabridge);
   assert standalone.programs.yabridge.package == inputs.self.packages.x86_64-linux.yabridge-git;
@@ -186,7 +197,9 @@ in
       export VST_PATH=/nix/store/unwritable LXVST_PATH=/nix/store/unwritable CLAP_PATH=/nix/store/unwritable VST3_PATH=/nix/store/unwritable
       mkdir -p "$HOME"
       ${runner standalone}/bin/yabridge-run list | grep -F "$HOME/.wine"
-      python3 ${./yabridge-runner.py} ${runner recording}/bin/yabridge-run
+      python3 ${./yabridge-runner.py} \
+        ${runner automatic}/bin/yabridge-run ${runner manual}/bin/yabridge-run \
+        ${runner optedIn}/bin/yabridge-run ${runner optedOut}/bin/yabridge-run
       vst="$HOME/wine/drive_c/Program Files/VstPlugins"
       mkdir -p "$vst" "$HOME/other/Audio" "$HOME/manual"
       cd "$HOME"
@@ -197,6 +210,15 @@ in
       C
       ${pkgs.llvmPackages.clang-unwrapped}/bin/clang --target=x86_64-windows-msvc -c plugin.c -o plugin.obj
       ${pkgs.llvmPackages.lld}/bin/lld-link /dll /noentry /out:plugin.dll plugin.obj
+      # A successful installer sync can create and prune a real wrapper.
+      cp plugin.dll "Prefix One/New Plugins/Runner.dll"
+      ${runner automatic}/bin/yabridge-run first "Setup & extras.EXE"
+      test -f .vst/yabridge/Runner.so
+      mv "Prefix One/New Plugins/Runner.dll" removed.dll
+      ${runner automatic}/bin/yabridge-run first --no-sync "Setup & extras.EXE"
+      test -f .vst/yabridge/Runner.so
+      ${runner manual}/bin/yabridge-run first --sync "Setup & extras.EXE"
+      test ! -e .vst/yabridge/Runner.so
       cp plugin.dll "$vst/Test.dll"
       cp plugin.dll other/Audio/Second.vst3
       cp plugin.dll other/Audio/Third.clap
@@ -282,6 +304,10 @@ in
       ${wrappedCtl}/bin/yabridgectl sync --no-verify
       test -f .clap/yabridge/Later.clap
       mv "$later" offline
+      mv "$vst/Test.dll" temporarily-removed.dll
+      ${runner allPaths}/bin/yabridge-run general sync
+      test -f .vst/yabridge/Test.so
+      mv temporarily-removed.dll "$vst/Test.dll"
       ${allPaths.home.activation.yabridge.data}
       test -f .clap/yabridge/Later.clap
       mv offline "$later"

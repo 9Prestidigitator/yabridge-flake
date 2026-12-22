@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 home = Path(os.environ["HOME"])
-runner = sys.argv[1]
+runner, manual, opted_in, opted_out = sys.argv[1:]
 log = home / "wine.json"
 prefix = home / "Prefix One"
 installer = home / "Setup & extras.EXE"
@@ -16,8 +16,8 @@ os.environ["WINEPREFIX"] = str(home / "wrong")
 os.environ["SHELL"] = "bash"
 
 
-def call(*args, code=0):
-    result = subprocess.run([runner, *args], capture_output=True, text=True)
+def call(*args, code=0, executable=runner):
+    result = subprocess.run([executable, *args], capture_output=True, text=True)
     assert result.returncode == code, (args, result)
     return result.stdout
 
@@ -73,3 +73,14 @@ call("first", msi, "/quiet")
 assert last() == ["wine", "msiexec", "/i", "Z:" + str(msi), "/quiet"]
 assert json.loads(state.read_text()) == [str(folder)]
 assert not (home / "wrong").exists()
+
+sync_log = home / "sync.log"
+expected = "sync --no-verify --force"
+assert sync_log.read_text().splitlines() == [expected]
+call("first", installer, executable=manual)
+call("first", installer, executable=opted_out)
+assert sync_log.read_text().splitlines() == [expected]
+call("first", "--sync", installer, executable=manual)
+call("first", "sync", executable=manual)
+call("first", installer, executable=opted_in)
+assert sync_log.read_text().splitlines() == [expected] * 4

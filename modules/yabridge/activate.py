@@ -138,12 +138,10 @@ def update_registry(spec, state, selected, lock):
     missing = {p for p in target if not Path(p).is_dir()}
     # Existing registrations without history are conservatively treated as seen.
     pending = (pending | added) & missing
-    if (
-        pending
-        and selected is None
-        and spec["sync"]["enable"]
-        and spec["sync"]["prune"]
-    ):
+    sync = spec["sync"]
+    # The runner has already resolved autoSync and any command-line override.
+    should_sync = selected is not None or sync["enable"]
+    if pending and should_sync and sync["prune"]:
         for source in wrapper_sources():
             pending = {p for p in pending if not source.is_relative_to(p)}
             if not pending:
@@ -183,12 +181,7 @@ def update_registry(spec, state, selected, lock):
     replace_text(state, json.dumps(sorted(managed)))
     replace_text(pending_file, json.dumps(sorted(pending)))
 
-    if selected is not None:
-        ctl("sync", "--no-verify")
-        return
-
-    sync = spec["sync"]
-    if sync["enable"]:
+    if should_sync:
         flags = ["--no-verify"]
         if sync["force"]:
             flags.append("--force")
