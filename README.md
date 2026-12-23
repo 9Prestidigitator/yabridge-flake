@@ -251,8 +251,6 @@ Home Manager registers declared paths even before an installer creates them. It 
 
 [reaper-flake](https://github.com/9Prestidigitator/reaper-flake) and yabridge-flake are independent. To use both, import each flake's default Home Manager module and enable `programs.reaper` and `programs.yabridge`. REAPER scans the standard user plugin paths by default.
 
-To keep an existing `programs.reaper.yabridge` configuration, also import `reaper-flake.homeModules.yabridge`. See the [REAPER migration guide](https://github.com/9Prestidigitator/reaper-flake/blob/main/docs/yabridge.md#migrating-an-existing-configuration).
-
 ## Further Documentation
 
 - [Modular example flake](docs/example/README.md)
