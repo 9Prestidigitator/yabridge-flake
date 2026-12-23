@@ -96,6 +96,29 @@ def wrapper_sources():
                 yield link.resolve()
 
 
+def configure_cli(doc, options, ownership):
+    # Null keeps manual settings. "auto" explicitly clears a path override.
+    path = options["path"]
+    if path == "auto":
+        doc.pop("yabridge_home", None)
+    elif path is not None:
+        doc["yabridge_home"] = path
+    for option, key in (("vst2Location", "vst2_location"), ("noVerify", "no_verify")):
+        if options[option] is not None:
+            doc[key] = options[option]
+
+    managed = set(json.loads(ownership.read_text())) if ownership.exists() else set()
+    original = doc.get("blacklist", [])
+    existing = set(original)
+    desired = {str(Path(path).resolve()) for path in options["blacklist"]}
+    manual = existing - managed
+    target = desired if options["manageBlacklistExclusively"] else desired | manual
+    if existing != target or len(original) != len(target):
+        doc["blacklist"] = tomlkit.item(sorted(target)).multiline(True)
+    # A declaration overlapping a preexisting manual exclusion never claims it.
+    return desired - manual
+
+
 def update_registry(spec, state, selected, lock):
     managed = set(json.loads(state.read_text())) if state.exists() else set()
     pending_file = state.with_name("pending.json")
@@ -119,6 +142,10 @@ def update_registry(spec, state, selected, lock):
     subprocess.run(["yabridgectl", "list"], check=True, stdout=subprocess.DEVNULL)
     config = (Path(spec["configHome"]) / "yabridgectl/config.toml").resolve()
     doc = tomlkit.parse(config.read_text())
+    ownership = state.with_name("blacklist.json")
+    exclusions = (
+        configure_cli(doc, spec["ctl"], ownership) if selected is None else None
+    )
     original = doc.get("plugin_dirs", [])
     registered = set(original)
     prefixes = spec["prefixes"]
@@ -177,12 +204,16 @@ def update_registry(spec, state, selected, lock):
 
     if len(original) != len(target) or registered != target:
         doc["plugin_dirs"] = tomlkit.item(sorted(target)).multiline(True)
-        replace_text(config, tomlkit.dumps(doc))
+    replace_text(config, tomlkit.dumps(doc))
+    if exclusions is not None and (exclusions or ownership.exists()):
+        replace_text(ownership, json.dumps(sorted(exclusions)))
     replace_text(state, json.dumps(sorted(managed)))
     replace_text(pending_file, json.dumps(sorted(pending)))
 
     if should_sync:
-        flags = ["--no-verify"]
+        flags = [] if sync["verify"] else ["--no-verify"]
+        if sync["verbose"]:
+            flags.append("--verbose")
         if sync["force"]:
             flags.append("--force")
         if sync["prune"]:

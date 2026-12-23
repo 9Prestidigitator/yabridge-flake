@@ -14,6 +14,11 @@ Use these names under `programs.yabridge`. Defaults come from the [Home Manager 
 | `variant` | `"git"` | Select [git, stable, experimental or ara](#choose-a-build). |
 | `package` | Variant's bridge | Override the bridge derivation. |
 | `ctlPackage` | Variant's CLI | Override the matching yabridgectl derivation. |
+| `ctl.path` | `null` | Set an absolute directory containing the chainloaders, or `"auto"` to clear a path override. |
+| `ctl.vst2Location` | `null` | Choose `"centralized"` or legacy `"inline"` VST2 placement. |
+| `ctl.noVerify` | `null` | Set the persistent CLI flag that skips verification. |
+| `ctl.blacklist` | `[]` | Exclude absolute file or directory paths from indexing. |
+| `ctl.manageBlacklistExclusively` | `false` | Remove undeclared exclusions, including manual ones. |
 | `pullRequests` | `[]` | Add [pinned upstream patches](#upstream-patches) by number. |
 | `extraPatches` | `[]` | Apply additional patch files after the selected PRs. |
 | `wine.install` | `true` | Add Wine to the user profile. [Disable this](#manage-wine-separately) if you install it elsewhere. |
@@ -33,10 +38,14 @@ Use these names under `programs.yabridge`. Defaults come from the [Home Manager 
 | `runner.winetricks.enable` | `false` | Make Winetricks available through the runner. |
 | `runner.desktop.enable` | `false` | Install a graphical prefix picker and an Open With entry for local EXE, MSI and CMD files. |
 | `sync.enable` | `true` | Sync during activation and set the default for `runner.autoSync`. |
+| `sync.verify` | `false` | Allow upstream checks during activation and runner sync, subject to `ctl.noVerify`. |
+| `sync.verbose` | `false` | Report individual plugin decisions during activation and runner sync. |
 | `sync.force` | `false` | Recreate unchanged wrappers during activation and runner sync. |
 | `sync.prune` | `false` | Remove verified orphaned centralized wrappers after activation and runner sync. |
 | `settings` | `{}` | Map plugin patterns to [TOML settings](#prefixes-and-settings) shared across plugin formats. |
 | `settingsOrder` | `[]` | List patterns to match first. Remaining rules sort alphabetically with `*` last. |
+| `formats.<format>.settings` | `{}` | Merge overrides into shared rules for `vst2`, `vst3` or `clap`. |
+| `formats.<format>.settingsOrder` | `null` | Inherit shared ordering, or supply a replacement list for this format. |
 
 ## Run Windows installers
 
@@ -88,7 +97,7 @@ Close your DAWs before switching builds. Install your 64-bit Windows plugins in 
 - `VstPlugins` and `Steinberg/VstPlugins`
 - `Common Files/VST2`, `Common Files/VST3` and `Common Files/CLAP`
 
-Activation writes the declared paths directly to `plugin_dirs` in `$XDG_CONFIG_HOME/yabridgectl/config.toml` (normally `~/.config/yabridgectl/config.toml`). It preserves unrelated settings such as `blacklist`, `vst2_location` and `no_verify`. The file stays writable by yabridgectl.
+Activation writes the declared paths directly to `plugin_dirs` in `$XDG_CONFIG_HOME/yabridgectl/config.toml` (normally `~/.config/yabridgectl/config.toml`). It preserves manual settings unless you opt into [CLI configuration](#cli-configuration). The file stays writable by yabridgectl.
 
 All declared paths are registered even before an installer creates them. The module does not create empty plugin directories. For example, declaring five directories under each of `Program Files` and `Program Files (x86)` registers ten distinct paths even if only one exists. This does not enable 32-bit plugins.
 
@@ -101,6 +110,34 @@ yabridgectl status
 ```
 
 With the default centralized layout, wrappers live under `~/.vst/yabridge`, `~/.vst3/yabridge` and `~/.clap/yabridge`. Add the corresponding directories to your DAW’s plugin search paths if it does not already scan their parents. The installed CLI clears `LXVST_PATH`, `VST_PATH`, `VST3_PATH` and `CLAP_PATH` for its own process to avoid writing to profile or store paths. Check for stale copies if you previously synced to other locations. Existing explicit yabridgectl overrides such as a custom bridge home or inline VST2 layout still apply.
+
+## CLI configuration
+
+Activation reconciles these settings even with `sync.enable = false`. They apply across all prefixes. The runner uses the resulting CLI configuration and leaves blacklist ownership to activation.
+
+```nix
+{ config, ... }: {
+  programs.yabridge = {
+    enable = true;
+    ctl = {
+      path = "auto";
+      vst2Location = "centralized";
+      noVerify = false;
+      blacklist = [
+        "${config.home.homeDirectory}/.wine/drive_c/Audio/Legacy"
+        "${config.home.homeDirectory}/.wine/drive_c/Audio/Skip.dll"
+      ];
+    };
+    sync.verify = true;
+  };
+}
+```
+
+For `path`, `vst2Location` and `noVerify`, `null` leaves the current value in place, including values from earlier activations. Use `"auto"` to restore bridge discovery. A custom directory must contain the chainloaders for the selected build. Inline VST2 places wrappers beside DLLs. The module writes plugin settings and prunes wrappers only in centralized directories.
+
+Blacklist entries are absolute paths, not globs. Activation resolves symlinks and accepts paths before installation. Removing a declaration drops only exclusions the module added. It records those paths in `$XDG_STATE_HOME/yabridge/blacklist.json`. Existing manual entries survive, even when also declared. Set `ctl.manageBlacklistExclusively = true;` to replace the entire list. An empty exclusive list clears it. Check with `yabridgectl blacklist list`. Excluding a plugin prevents indexing but does not remove an existing wrapper for a plugin still on disk.
+
+By default, activation and runner sync pass `--no-verify` to avoid launching Wine. Set `sync.verify = true;` to omit that flag. Upstream still skips checks when its persistent `no_verify` is true, including during manual sync. Set `ctl.noVerify = false;` as in the example to allow checks even if a previous configuration disabled them. Upstream controls its own verification cache.
 
 ## Choose a build
 
@@ -219,7 +256,23 @@ For one prefix use `wine.prefix = "${config.home.homeDirectory}/.wine-audio";` a
 
 Initialization defaults to off. When enabled, activation uses `wineboot -i` for an absent or empty prefix, suppressing Mono and Gecko installers for that invocation. Existing prefixes with `system.reg` are left alone. Initialization may need a graphical session. Install plugins and any runtime dependencies separately. Use `yabridge-run general setup.exe` for the named prefix above. Avoid exporting `WINEPREFIX` globally because yabridge detects each plugin's prefix from its location.
 
-Nonempty `settings` creates a `yabridge.toml` in each wrapper directory. Move any existing files aside before enabling this. The [first matching rule wins](https://github.com/robbert-vdh/yabridge/blob/master/README.md#configuration). Patterns listed in `settingsOrder` come first, followed by remaining patterns alphabetically with `*` last. An empty settings set leaves these files unmanaged.
+Nonempty `settings` creates a `yabridge.toml` in each wrapper directory. Move any existing files aside before enabling this. The [first matching rule wins](https://github.com/robbert-vdh/yabridge/blob/master/README.md#configuration). Patterns listed in `settingsOrder` come first, followed by remaining patterns alphabetically with `*` last. Each format inherits shared settings. A format override replaces individual keys within the same pattern. Rules for different patterns remain separate and the first match wins.
+
+```nix
+programs.yabridge = {
+  settings."*".disable_pipes = false;
+  formats = {
+    vst2.settings."Legacy*.so".group = "legacy";
+    vst3 = {
+      settings."Acme*.vst3".group = "acme";
+      settingsOrder = [ "Acme*.vst3" ];
+    };
+    clap.settings."*".disable_pipes = true;
+  };
+};
+```
+
+A format-specific order replaces the shared order and can reference shared or local patterns. Use `[]` for alphabetical ordering with `*` last. A format with no merged rules gets no managed file.
 
 ## Exclusive plugin directories
 
@@ -253,7 +306,7 @@ Activation initializes requested prefixes, installs declared Winetricks dependen
 | `sync.force = true;` | Add `--force` to rewrite even unchanged wrappers. This can trigger unnecessary DAW rescans. |
 | `sync.prune = true;` | Remove verified centralized wrappers after a successful sync, for example after uninstalling a plugin or unregistering its directory. |
 
-You can combine force and prune. Activation and runner sync share these settings. For a one-time repair, run `yabridgectl sync --force` without changing your configuration. Automatic sync skips post-installation compatibility checks to avoid starting Wine for verification. Run `yabridgectl sync` manually to request the usual checks.
+You can combine force and prune. Activation and runner sync share these settings. For a one-time repair, run `yabridgectl sync --force` without changing your configuration. See [CLI configuration](#cli-configuration) to enable compatibility checks.
 
 Activation, runner sync and Home Manager’s `yabridgectl sync` share `$XDG_STATE_HOME/yabridge/managed.lock`. Concurrent syncs wait until registration, sync and any requested cleanup finish. Standalone CLI packages and manual registry edits do not participate in this lock.
 

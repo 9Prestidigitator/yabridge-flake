@@ -207,16 +207,18 @@ For example, group a vendor’s VST3 plugins together, but give one instrument i
 {
   programs.yabridge = {
     enable = true;
-    settings = {
-      "Acme Synth.vst3".group = "synth";
-      "Acme*.vst3".group = "acme";
+    formats.vst3 = {
+      settings = {
+        "Acme Synth.vst3".group = "synth";
+        "Acme*.vst3".group = "acme";
+      };
+      settingsOrder = [ "Acme Synth.vst3" ];
     };
-    settingsOrder = [ "Acme Synth.vst3" ];
   };
 }
 ```
 
-Replace the example names with your plugin filenames. Home Manager writes [`yabridge.toml`](docs/yabridge.md#prefixes-and-settings) in each wrapper directory. Move existing files aside before enabling this feature.
+Replace the example names with your plugin filenames. Home Manager writes [`yabridge.toml`](docs/yabridge.md#prefixes-and-settings) in the VST3 wrapper directory for this example. Top-level `settings` apply to all formats. Use `formats.vst2`, `formats.vst3` or `formats.clap` to override individual rules. Move existing files aside before enabling this feature.
 
 ## Configuration model
 
@@ -230,11 +232,13 @@ yabridgectl list                # Which directories are registered?
 yabridgectl status              # Which plugins have wrappers?
 ```
 
-Home Manager registers declared paths even before an installer creates them. It preserves manual registrations and unrelated settings such as the blacklist by default.
+Home Manager registers declared paths even before an installer creates them. It preserves manual registrations and exclusions by default. [CLI configuration](docs/yabridge.md#cli-configuration) covers the bridge path, VST2 layout, blacklist and verification policy.
 
 | Option | Default | Effect |
 | --- | --- | --- |
 | `sync.enable` | `true` | Sync during activation and by default after successful installer runs. |
+| `sync.verify` | `false` | Allow CLI verification during activation and runner sync unless disabled by the persistent CLI setting. |
+| `sync.verbose` | `false` | Show per-plugin sync decisions. |
 | `sync.force` | `false` | Rewrite unchanged wrappers, for example after a repair. |
 | `sync.prune` | `false` | Remove verified orphaned centralized wrappers after a successful sync. |
 | `managePluginPathsExclusively` | `false` | Unregister undeclared directories during activation, including manual registrations. |

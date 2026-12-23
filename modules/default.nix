@@ -49,10 +49,13 @@
   spec = pkgs.writeText "yabridge.json" (builtins.toJSON {
     state = "${config.xdg.stateHome}/yabridge/managed.json";
     inherit prefixes;
-    bridgeLib = "${cfg.package}/lib";
+    bridgeLib =
+      if cfg.ctl.path == null || cfg.ctl.path == "auto"
+      then "${cfg.package}/lib"
+      else cfg.ctl.path;
     configHome = config.xdg.configHome;
     desktop = cfg.runner.desktop.enable;
-    inherit (cfg) sync managePluginPathsExclusively;
+    inherit (cfg) ctl sync managePluginPathsExclusively;
     inherit (cfg.runner) autoSync;
     winetricks = cfg.runner.winetricks.enable;
   });
@@ -65,9 +68,33 @@
     withDesktop = cfg.runner.desktop.enable;
   };
   toml = pkgs.formats.toml {};
-  patterns = builtins.attrNames cfg.settings;
-  order = lib.unique (cfg.settingsOrder ++ (lib.remove "*" patterns) ++ lib.optional (cfg.settings ? "*") "*");
-  settingsFile = pkgs.concatText "yabridge.toml" (map (pattern: toml.generate "rule.toml" {${pattern} = cfg.settings.${pattern};}) (builtins.filter (p: cfg.settings ? ${p}) order));
+  formatDirs = {
+    vst2 = ".vst";
+    vst3 = ".vst3";
+    clap = ".clap";
+  };
+  formatOptions = {
+    settings = option (types.attrsOf toml.type) {} "Override or extend shared plugin rules for this format.";
+    settingsOrder = option (types.nullOr paths) null "Replace shared rule ordering for this format. Null inherits settingsOrder.";
+  };
+  formats =
+    lib.mapAttrs (name: dir: let
+      format = cfg.formats.${name};
+      settings = lib.recursiveUpdate cfg.settings format.settings;
+      patterns = builtins.attrNames settings;
+      first =
+        if format.settingsOrder == null
+        then cfg.settingsOrder
+        else format.settingsOrder;
+      order = lib.unique (first ++ (lib.remove "*" patterns) ++ lib.optional (settings ? "*") "*");
+    in {
+      inherit settings;
+      valid = lib.all (p: builtins.elem p patterns) first;
+      file = lib.nameValuePair "${dir}/yabridge/yabridge.toml" {
+        source = pkgs.concatText "yabridge.toml" (map (pattern: toml.generate "rule.toml" {${pattern} = settings.${pattern};}) (builtins.filter (p: settings ? ${p}) order));
+      };
+    })
+    formatDirs;
   # Keep activation and interactive sync in the same writable directories.
   cli = pkgs.writeShellScriptBin "yabridgectl" ''
     unset LXVST_PATH VST_PATH VST3_PATH CLAP_PATH
@@ -96,6 +123,13 @@ in {
     extraPatches = option (types.listOf types.path) [] "Additional bridge patches applied after upstream PRs.";
     package = option types.package packages."yabridge${suffix}" "Bridge package.";
     ctlPackage = option types.package packages."yabridgectl${suffix}" "Matching yabridgectl package.";
+    ctl = {
+      path = option (types.nullOr (types.either absolute (types.enum ["auto"]))) null "Absolute bridge library directory, auto for discovery, or null to preserve the CLI setting.";
+      vst2Location = option (types.nullOr (types.enum ["centralized" "inline"])) null "VST2 wrapper placement. Null preserves the CLI setting.";
+      noVerify = option (types.nullOr types.bool) null "Persistent yabridgectl verification opt-out. Null preserves the CLI setting.";
+      blacklist = option (types.listOf absolute) [] "Absolute plugin files and directories excluded from indexing.";
+      manageBlacklistExclusively = lib.mkEnableOption "removing undeclared blacklist entries, including manual entries";
+    };
     wine = {
       install = option types.bool true "Add the selected Wine package to the user profile. The bridge, CLI and prefix initialization always use wine.package internally.";
       package = option types.package (
@@ -123,25 +157,34 @@ in {
     };
     sync = {
       enable = option types.bool true "Sync during activation and by default after successful installer runs.";
+      verify = lib.mkEnableOption "upstream verification during activation and runner sync, subject to the persistent no_verify setting";
+      verbose = lib.mkEnableOption "verbose plugin reporting during activation and runner sync";
       force = lib.mkEnableOption "rewriting unchanged wrappers";
       prune = lib.mkEnableOption "removal of verified orphaned centralized yabridge wrappers after successful sync";
     };
+    formats = lib.mapAttrs (_: _: formatOptions) formatDirs;
     settings = option (types.attrsOf toml.type) {} "Plugin glob patterns mapped to yabridge TOML options.";
     settingsOrder = option (types.listOf types.str) [] "Patterns to write first, in match order. Remaining patterns sort alphabetically with * last.";
   };
   config = lib.mkIf (supported && cfg.enable) {
-    assertions = [
-      {
-        assertion = !stable || (cfg.pullRequests == [] && cfg.extraPatches == []);
-        message = "yabridge patches require a master-based variant.";
-      }
-      {
-        assertion = lib.all (p: builtins.elem p patterns) cfg.settingsOrder;
-        message = "yabridge.settingsOrder contains an unknown pattern.";
-      }
-    ];
+    assertions =
+      [
+        {
+          assertion = !stable || (cfg.pullRequests == [] && cfg.extraPatches == []);
+          message = "yabridge patches require a master-based variant.";
+        }
+        {
+          assertion = lib.all (p: builtins.hasAttr p cfg.settings) cfg.settingsOrder;
+          message = "yabridge.settingsOrder contains an unknown pattern.";
+        }
+      ]
+      ++ lib.mapAttrsToList (name: format: {
+        assertion = format.valid;
+        message = "yabridge.formats.${name}.settingsOrder contains an unknown pattern.";
+      })
+      formats;
     home.packages = [cfg.package cli] ++ lib.optional cfg.wine.install cfg.wine.package ++ lib.optional cfg.runner.enable runner;
-    home.file = lib.mkIf (cfg.settings != {}) (lib.genAttrs (map (dir: "${dir}/yabridge/yabridge.toml") [".vst" ".vst3" ".clap"]) (_: {source = settingsFile;}));
+    home.file = builtins.listToAttrs (map (f: f.file) (builtins.filter (f: f.settings != {}) (builtins.attrValues formats)));
     home.activation.yabridge = lib.hm.dag.entryAfter ["writeBoundary" "linkGeneration"] ''
       run ${activation}
     '';

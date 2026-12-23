@@ -39,6 +39,16 @@
           "A*" = {group = "second";};
         };
         settingsOrder = ["Z*"];
+        formats.vst3 = {
+          settings = {
+            "Z*".disable_pipes = true;
+            "A*".group = "override";
+            "Other*".group = "third";
+          };
+          settingsOrder = ["Other*" "A*"];
+        };
+        formats.vst2.settings."*".group = "vst2";
+
         sync.force = true;
       };
     }
@@ -181,9 +191,43 @@
     runner.autoSync = true;
   };
   optedOut = recording {runner.autoSync = false;};
+  custom = provisioned {
+    ctl = {
+      path = "${standalone.programs.yabridge.package}/lib";
+      vst2Location = "inline";
+      noVerify = true;
+      blacklist = ["${home}/manual" "${home}/linked/Skip.dll" "${home}/future" "${home}/future"];
+    };
+    formats.clap.settings."*".group = "clap";
+  };
+  exclusiveBlacklist = provisioned {
+    ctl = {
+      blacklist = ["${home}/manual" "${home}/future"];
+      manageBlacklistExclusively = true;
+    };
+  };
+  reset = provisioned {
+    ctl = {
+      path = "auto";
+      vst2Location = "centralized";
+      noVerify = false;
+      manageBlacklistExclusively = true;
+    };
+  };
+  verification = recording {
+    sync.verify = true;
+    sync.verbose = true;
+    sync.prune = false;
+    # Keep the actual Wine compatibility probe out of the build sandbox.
+    ctl.noVerify = true;
+    ctl.blacklist = ["${home}/Prefix One/New Plugins/Skip.dll"];
+  };
   disabled = evaluate [homeModules.yabridge {}];
 in
   assert standalone.programs.yabridge.runner.autoSync;
+  assert custom.home.file ? ".clap/yabridge/yabridge.toml";
+  assert !(custom.home.file ? ".vst/yabridge/yabridge.toml");
+  assert !(custom.home.file ? ".vst3/yabridge/yabridge.toml");
   assert runners disabled == [] && runners changed == [];
   assert !(disabled.home.activation ? yabridge);
   assert standalone.programs.yabridge.package == inputs.self.packages.x86_64-linux.yabridge-git;
@@ -384,5 +428,64 @@ in
       if ${single.home.activation.yabridge.data} then exit 1; fi
       ${single.home.activation.yabridge.data}
       diff <(printf '%s\n' vcrun2010 corefonts vcrun2022) legacy/winetricks.log
+      # Format overrides merge named fields and independently order the rules.
+      python3 - ${configured.home.file.".vst/yabridge/yabridge.toml".source} ${configured.home.file.".vst3/yabridge/yabridge.toml".source} ${settings} <<'PY'
+      import sys, tomllib
+      from pathlib import Path
+      vst2, vst3, clap = [tomllib.loads(Path(p).read_text()) for p in sys.argv[1:]]
+      assert list(vst2) == list(clap) == ["Z*", "A*", "*"]
+      assert vst2["*"]["group"] == "vst2" and clap["*"]["group"] == "fallback"
+      assert list(vst3) == ["Other*", "A*", "Z*", "*"]
+      assert vst3["Z*"] == {"group": "first", "disable_pipes": True}
+      assert vst3["A*"]["group"] == "override"
+      PY
+
+      # Scalar options and blacklist ownership apply even without sync.
+      "$ctl" blacklist clear
+      "$ctl" blacklist add "$HOME/manual"
+      "$ctl" blacklist add "$HOME/other"
+      echo '# keep this comment' >> "$registry"
+      ${custom.home.activation.yabridge.data}
+      cp "$registry" custom.toml
+      ${custom.home.activation.yabridge.data}
+      cmp custom.toml "$registry"
+      grep -Fx '# keep this comment' "$registry"
+      "$ctl" list
+      python3 - "$registry" <<'PY'
+      import sys, tomllib
+      from pathlib import Path
+      doc = tomllib.loads(Path(sys.argv[1]).read_text())
+      assert doc["yabridge_home"] == "${standalone.programs.yabridge.package}/lib"
+      assert doc["vst2_location"] == "inline" and doc["no_verify"]
+      assert sorted(doc["blacklist"]) == sorted(str(Path.home()/p) for p in ["manual", "other", "original/Skip.dll", "future"])
+      PY
+      ${single.home.activation.yabridge.data}
+      python3 - "$registry" <<'PY'
+      import sys, tomllib
+      from pathlib import Path
+      doc = tomllib.loads(Path(sys.argv[1]).read_text())
+      assert doc["vst2_location"] == "inline" and doc["no_verify"]
+      assert sorted(doc["blacklist"]) == [str(Path.home()/p) for p in ["manual", "other"]]
+      PY
+      # Exclusive mode drops undeclared entries without claiming manual overlaps.
+      ${exclusiveBlacklist.home.activation.yabridge.data}
+      diff <(printf '%s\n' "$HOME/future" "$HOME/manual") <("$ctl" blacklist list)
+      ${single.home.activation.yabridge.data}
+      test "$("$ctl" blacklist list)" = "$HOME/manual"
+      ${reset.home.activation.yabridge.data}
+      python3 - "$registry" <<'PY'
+      import sys, tomllib
+      from pathlib import Path
+      doc = tomllib.loads(Path(sys.argv[1]).read_text())
+      assert "yabridge_home" not in doc and not doc["blacklist"]
+      assert doc["vst2_location"] == "centralized" and not doc["no_verify"]
+      PY
+      cp plugin.dll "Prefix One/New Plugins/Skip.dll"
+      cp plugin.dll "Prefix One/New Plugins/Include.dll"
+      ${verification.home.activation.yabridge.data}
+      ${runner verification}/bin/yabridge-run first sync
+      test -f .vst/yabridge/Include.so
+      test ! -e .vst/yabridge/Skip.so
+      diff <(printf '%s\n' 'sync --verbose --force' 'sync --verbose --force') <(tail -2 sync.log)
       touch "$out"
     ''
