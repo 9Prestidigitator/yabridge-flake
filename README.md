@@ -88,7 +88,7 @@ Replace `your-user` and the home directory with your own values. Close your DAWs
 
 Replace the example installer path above with your own and run the command. Then check `yabridgectl status` and rescan plugins in your DAW. The default wrapper directories are `~/.vst/yabridge`, `~/.vst3/yabridge` and `~/.clap/yabridge`.
 
-For a setup that uses an existing Wine installation, see the [modular example flake](docs/example/README.md).
+The [standalone example](docs/example/README.md) combines two prefixes, a desktop installer picker, plugin exclusions and per-format rules. It assumes you manage Wine separately.
 
 ## What it supports
 

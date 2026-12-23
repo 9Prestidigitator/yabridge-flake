@@ -51,7 +51,7 @@ Use these names under `programs.yabridge`. Defaults come from the [Home Manager 
 
 After activation, use `yabridge-run list` to see the configured names and paths. The runner calls the selected `wine.package` even with `wine.install = false`. It sets `WINEPREFIX` only for the selected command. With no named prefixes, use `default` for `wine.prefix`.
 
-For example, the [example module](example/yabridge.nix) calls its prefix `general`. Check its status and initialize it if necessary. The CLI refuses to run installers in an uninitialized prefix. Explicit `init` works even when automatic initialization is disabled. It preserves existing prefixes and refuses to initialize a nonempty directory without a Wine registry.
+The [example module](example/yabridge.nix) defines two prefixes, `general` and `effects`. Check the chosen prefix and initialize it if necessary. The CLI refuses to run installers in an uninitialized prefix. Explicit `init` works even when automatic initialization is disabled. It preserves existing prefixes and refuses to initialize a nonempty directory without a Wine registry.
 
 ```sh
 yabridge-run list
